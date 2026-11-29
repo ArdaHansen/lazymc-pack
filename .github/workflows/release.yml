@@ -1,0 +1,76 @@
+name: Release
+
+# Macht aus einer Pack-Version ein GitHub-Release mit der Zip als Download.
+#
+# Auslösen:
+#   - im Tab "Actions" → "Release" → "Run workflow" (Version leer = neueste Zip im Hauptordner), oder
+#   - einen Tag pushen: git tag v42 && git push origin v42
+#
+# Die Zip muss als LazyMC_Pack_v<N>.zip im Hauptordner liegen. Die Beschreibung kommt aus dem
+# Abschnitt "### v<N>" in CHANGELOG.md, dazu SHA1 und die Zeilen für die server.properties.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, z.B. v41 – leer lassen für die neueste"
+        required: false
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version bestimmen
+        id: version
+        run: |
+          v="${{ github.event.inputs.version }}"
+          if [ -z "$v" ] && [ "${{ github.ref_type }}" = "tag" ]; then v="${{ github.ref_name }}"; fi
+          if [ -z "$v" ]; then
+            v="v$(ls LazyMC_Pack_v*.zip | sed -E 's/.*_v([0-9]+)\.zip/\1/' | sort -n | tail -1)"
+          fi
+          file="LazyMC_Pack_${v}.zip"
+          if [ ! -f "$file" ]; then echo "::error::$file liegt nicht im Hauptordner"; exit 1; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          echo "sha1=$(sha1sum "$file" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Beschreibung schreiben
+        run: |
+          v="${{ steps.version.outputs.version }}"
+          {
+            echo "Resource-Pack des LazyMC-Servers, Version ${v}."
+            echo
+            echo "**SHA1:** \`${{ steps.version.outputs.sha1 }}\`"
+            echo
+            echo "Für die \`server.properties\`:"
+            echo '```'
+            echo "resource-pack=https\\://github.com/${{ github.repository }}/releases/download/${v}/${{ steps.version.outputs.file }}"
+            echo "resource-pack-sha1=${{ steps.version.outputs.sha1 }}"
+            echo '```'
+            echo
+            echo "### Änderungen"
+            awk -v head="### ${v}" '$0==head{on=1;next} /^### /{if(on)exit} on' CHANGELOG.md
+            echo
+            echo "Ältere Versionen: [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md)"
+          } > notes.md
+          cat notes.md
+
+      - name: Release anlegen oder aktualisieren
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${{ steps.version.outputs.version }}"
+          if gh release view "$v" >/dev/null 2>&1; then
+            gh release upload "$v" "${{ steps.version.outputs.file }}" --clobber
+            gh release edit "$v" --notes-file notes.md --latest
+          else
+            gh release create "$v" "${{ steps.version.outputs.file }}" \
+              --title "LazyMC Pack ${v}" --notes-file notes.md --target "${{ github.sha }}" --latest
+          fi

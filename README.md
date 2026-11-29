@@ -24,6 +24,8 @@ quelle/logo/             LazyMC-Logo als Vorlage
    `cd quelle/pack && zip -qr ../../LazyMC_Pack_v<N>.zip . -x ".*"`
 3. `sha1sum LazyMC_Pack_v<N>.zip` und Link + SHA1 in der `server.properties` eintragen.
 4. Die vorvorige Version nach `archiv/` verschieben und in CHANGELOG.md einen Eintrag ergänzen.
+5. Als Release veröffentlichen: Tab **Actions** → **Release** → **Run workflow**. Ohne Angabe nimmt er die
+   neueste Zip; Beschreibung, SHA1 und die Zeilen für die `server.properties` schreibt er selbst.
 
 ## Werkzeuge
 
